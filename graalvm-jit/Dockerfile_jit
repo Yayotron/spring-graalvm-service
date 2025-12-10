@@ -1,6 +1,27 @@
-#Uses graalvm jdk17 image
-FROM ghcr.io/graalvm/graalvm-ce:ol9-java17-22.3.1
+# Stage 1: Build the application
+FROM docker.io/library/maven:3.9.11-eclipse-temurin-17 AS builder
 
-COPY ../target/spring-graalvm-service.jar /home/service/spring-graalvm-service.jar
+WORKDIR /build
 
-CMD [ "/opt/graalvm-ce-java17-22.3.1/bin/java", "-XX:+UnlockExperimentalVMOptions", "-XX:+EnableJVMCI", "-XX:+UseJVMCICompiler", "-jar", "/home/service/spring-graalvm-service.jar" ]
+# Copy pom.xml and download dependencies (for better caching)
+COPY pom.xml .
+RUN mvn dependency:go-offline -B
+
+COPY src ./src
+RUN mvn clean package -DskipTests
+
+# Stage 2: Create the runtime image
+FROM ghcr.io/graalvm/jdk-community:25.0.1
+
+# Create a non-root user and group
+RUN groupadd -r appuser && useradd -r -g appuser appuser
+
+WORKDIR /home/service
+COPY --from=builder /build/target/spring-graalvm-service.jar ./spring-graalvm-service.jar
+
+# Set ownership to the non-root user
+RUN chown -R appuser:appuser /home/service
+USER appuser
+
+EXPOSE 8080
+CMD ["java", "-XX:+UnlockExperimentalVMOptions", "-XX:+EnableJVMCI", "-XX:+UseJVMCICompiler", "-jar", "/home/service/spring-graalvm-service.jar"]

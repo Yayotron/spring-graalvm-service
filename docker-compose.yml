@@ -7,49 +7,60 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      - database
+      database:
+        condition: service_healthy
     environment:
       - spring.datasource.url=jdbc:postgresql://database:5432/demo
       - spring.datasource.username=postgres
       - spring.datasource.password=postgres
       - spring.flyway.enabled=false #Disabled just to compare startup with native-service
+    networks:
+      - app_network
   graalvm-native-service:
     build:
       dockerfile: native-image/Dockerfile_native
       context: .
     ports:
-      - "8080:8080"
+      - "8081:8080"
     depends_on:
-      - database
+      database:
+        condition: service_healthy
     environment:
       - spring.datasource.url=jdbc:postgresql://database:5432/demo
       - spring.datasource.username=postgres
       - spring.datasource.password=postgres
       - spring.datasource.driver-class-name=org.postgresql.Driver
+    networks:
+      - app_network
   graalvm-jit-service:
     build:
       dockerfile: graalvm-jit/Dockerfile_jit
       context: .
     ports:
-      - "8080:8080"
-    depends_on:
-      - database
+      - "8082:8080"
     environment:
       - spring.datasource.url=jdbc:postgresql://database:5432/demo
       - spring.datasource.username=postgres
       - spring.datasource.password=postgres
       - spring.datasource.driver-class-name=org.postgresql.Driver
+    networks:
+      - app_network
   database:
-    image: postgres:15
+    image: docker.io/library/postgres:18
     ports:
       - "5432:5432"
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=demo
-    volumes:
-      - psql_data:/var/lib/postgresql/data/ # persist data even if container shuts down
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app_network
 
-volumes:
-  psql_data:
-    name: postgresql_postgresql-data
+networks:
+  app_network:
+    driver: bridge

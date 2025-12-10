@@ -98,3 +98,4 @@ better.
 
 Probably the most surprising fact on these tests is the small difference between Temurin and GraalVM 
 native.
+
